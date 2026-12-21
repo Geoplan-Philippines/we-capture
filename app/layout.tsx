@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import type { CSSProperties } from "react";
 import { event } from "@/lib/event";
-import { archivo } from "@/lib/fonts";
+import { archivo, greatVibes } from "@/lib/fonts";
 import { site } from "@/lib/site";
 import "./globals.css";
 
@@ -33,7 +33,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${archivo.variable} h-full antialiased`} style={eventColors}>
+    <html
+      lang="en"
+      data-look={event.look}
+      className={`${archivo.variable} ${greatVibes.variable} h-full antialiased`}
+      style={eventColors}
+    >
       <body className="min-h-full flex flex-col font-sans">{children}</body>
     </html>
   );

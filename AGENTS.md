@@ -6,10 +6,10 @@ We-Capture is Geoplan's event photobooth. Marketing runs it on a landscape touch
 
 The primary action is getting a visitor from "Start" to a downloaded photo, and capturing their name and email on the way (leads CSV).
 
-- Event branding (logos, backgrounds, theme line, colors) lives only in `lib/event.ts` and `public/events/<slug>/`. Each event gets its own frame; swap that config rather than editing components.
+- Event branding (logos, backgrounds, theme line, colors) lives only in `lib/event.ts` and `public/events/<slug>/`. Each event gets its own frame; add a config and set `ACTIVE_EVENT` rather than editing components. `look` picks the style (`standard` or `christmas`; `xmas:` classes apply only to the latter).
 - Frame geometry (`lib/frame/layout.ts`) is shared by the canvas compositor and the on-screen mini preview. Photo slots are exactly the camera's delivered size: never crop or downscale shots.
 - R2 credentials are server-only (`lib/server/*`). The browser talks to `/api/*` route handlers.
-- Leads go to a CSV at `LEADS_CSV_PATH` (no database).
+- Leads go to a CSV at `LEADS_CSV_PATH` (no database). An event with `leadForm: null` skips the form and saves no lead.
 
 ## Stack
 

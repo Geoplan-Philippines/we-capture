@@ -7,6 +7,8 @@
  * brackets, and the logo panel scale with the slot size.
  */
 
+import type { EventConfig } from "@/lib/event";
+
 export type FrameKind = "strip" | "grid";
 
 export type Rect = { x: number; y: number; w: number; h: number };
@@ -21,14 +23,27 @@ export type FrameGeometry = {
   mats: Rect[];
   /** Viewfinder corners around the whole photo block. */
   brackets: { rect: Rect; length: number; thickness: number };
-  /** White logo panel under the photos. */
-  panel: Rect & { radius: number };
+  /** Which background the frame uses. */
+  art: "portrait" | "landscape";
+  /** White logo panel under the photos. The christmas look has none. */
+  panel: (Rect & { radius: number }) | null;
   logos: Rect[];
   /** Hairlines between neighbouring logos. */
   dividers: Rect[];
   /** Theme line: centered on `cx`, vertically centered on `cy`. */
   theme: { cx: number; cy: number; size: number; maxWidth: number };
+  /** Spaced caps above and below the headline, and the star rule. Christmas look only. */
+  header: { top: CapsLine; rule: StarRule; bottom: CapsLine } | null;
 };
+
+/** One centered line of letter-spaced caps. */
+export type CapsLine = { cx: number; cy: number; size: number };
+
+/** Letter spacing of the title's caps, in em. */
+export const titleTracking = 0.42;
+
+/** A hairline of total width `w` with a star of radius `star` in a gap at its center. */
+export type StarRule = { cx: number; cy: number; w: number; thickness: number; star: number };
 
 type LogoSize = { width: number; height: number };
 
@@ -50,7 +65,7 @@ export function frameGeometry(
   kind: FrameKind,
   shotWidth: number,
   shotHeight: number,
-  logoSizes: readonly LogoSize[],
+  { logos: logoSizes, look, backgrounds }: Pick<EventConfig, "logos" | "look" | "backgrounds">,
 ): FrameGeometry {
   const { cols, rows } = GRID[kind];
   const W = Math.max(1, Math.round(shotWidth));
@@ -66,27 +81,56 @@ export function frameGeometry(
   const matH = H + 2 * mat;
   const blockW = cols * matW + (cols - 1) * gap;
   const blockH = rows * matH + (rows - 1) * gap;
+  const width = blockW + 2 * pad;
+
+  // Text and logos follow the block width, damped for the wide grid so they
+  // stay in proportion to the photos.
+  const fu = (blockW / 100) * (kind === "strip" ? 1 : 0.72);
+
+  const christmas = look === "christmas" ? christmasHeader(width, blockW, pad, fu) : null;
+  const blockY = christmas ? christmas.bottom : pad;
 
   const mats: Rect[] = [];
   const slots: Rect[] = [];
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const x = pad + c * (matW + gap);
-      const y = pad + r * (matH + gap);
+      const y = blockY + r * (matH + gap);
       mats.push({ x, y, w: matW, h: matH });
       slots.push({ x: x + mat, y: y + mat, w: W, h: H });
     }
   }
 
   const brackets = {
-    rect: { x: pad, y: pad, w: blockW, h: blockH },
+    rect: { x: pad, y: blockY, w: blockW, h: blockH },
     length: Math.round(9 * u),
     thickness: Math.max(2, Math.round(0.9 * u)),
   };
 
-  // Logo panel. Its scale follows the block width, damped for the wide grid
-  // so the logos stay in proportion to the photos.
-  const fu = (blockW / 100) * (kind === "strip" ? 1 : 0.72);
+  const base = { kind, width, slots, mats, brackets };
+
+  if (christmas) {
+    // The artwork spans the frame's full width, so the part that must stay
+    // uncovered has a fixed height. The frame ends with exactly that band, and
+    // the photos (with their brackets) stop above it.
+    const photosEnd = blockY + blockH + Math.round(5 * u);
+    const { portrait = 0, landscape = 0 } = backgrounds.keepClear ?? {};
+    const tall = photosEnd + Math.ceil(width * (16 / 9) * portrait);
+    const wide = photosEnd + Math.ceil(width * (9 / 16) * landscape);
+    const art = tall >= width ? "portrait" : "landscape";
+    return {
+      ...base,
+      height: art === "portrait" ? tall : wide,
+      art,
+      panel: null,
+      logos: [],
+      dividers: [],
+      theme: christmas.theme,
+      header: christmas.header,
+    };
+  }
+
+  // Logo panel.
   const padY = Math.round(5 * fu);
   const padX = Math.round(6 * fu);
   const logoRowH = Math.round(9.5 * fu);
@@ -94,7 +138,7 @@ export function frameGeometry(
   const themeSize = Math.round(3.4 * fu);
   const themeLineH = Math.round(themeSize * 1.3);
   const panelH = padY + logoRowH + logoThemeGap + themeLineH + Math.round(padY * 0.9);
-  const panelY = pad + blockH + Math.round(6 * u);
+  const panelY = blockY + blockH + Math.round(6 * u);
   const panel = {
     x: pad,
     y: panelY,
@@ -117,19 +161,62 @@ export function frameGeometry(
     maxWidth: panel.w - 2 * padX,
   };
 
+  const height = panel.y + panel.h + pad;
+  const art = height >= width ? "portrait" : "landscape";
+  return { ...base, height, art, panel, logos, dividers, theme, header: null };
+}
+
+/** The title above the photos: spaced caps, script headline, star rule, spaced caps. */
+function christmasHeader(width: number, blockW: number, pad: number, fu: number) {
+  const cx = width / 2;
+  const topSize = Math.round(5.4 * fu);
+  const topY = Math.round(pad * 0.8 + topSize * 0.5);
+  const headline = Math.round(17 * fu);
+  const headlineY = Math.round(topY + topSize * 0.5 + headline * 0.66);
+  const ruleY = Math.round(headlineY + headline * 0.64);
+  const bottomSize = Math.round(4.6 * fu);
+  const bottomY = Math.round(ruleY + 5.6 * fu);
+
   return {
-    kind,
-    width: blockW + 2 * pad,
-    height: panel.y + panel.h + pad,
-    slots,
-    mats,
-    brackets,
-    panel,
-    logos,
-    dividers,
-    theme,
+    theme: { cx, cy: headlineY, size: headline, maxWidth: blockW * 0.96 },
+    header: {
+      top: { cx, cy: topY, size: topSize },
+      rule: {
+        cx,
+        cy: ruleY,
+        w: Math.round(52 * fu),
+        thickness: Math.max(1, Math.round(0.22 * fu)),
+        star: Math.max(2, Math.round(1.5 * fu)),
+      },
+      bottom: { cx, cy: bottomY, size: bottomSize },
+    },
+    bottom: bottomY + Math.round(7 * fu),
   };
 }
+
+/** Points of a five-pointed star, for canvas paths and SVG polygons. */
+export function starPoints(cx: number, cy: number, radius: number): [number, number][] {
+  return Array.from({ length: 10 }, (_, i) => {
+    const r = i % 2 === 0 ? radius : radius * 0.42;
+    const a = (i * Math.PI) / 5;
+    return [cx + r * Math.sin(a), cy - r * Math.cos(a)];
+  });
+}
+
+/**
+ * The christmas artwork carries its ornaments at the top and bottom edges, and
+ * frames are rarely its exact shape. Instead of cropping to cover, its top and
+ * bottom are each pinned to the frame's full width and fade into `fill` (or
+ * into each other) in between. Values are fractions of the artwork's height.
+ */
+export const pinnedArt = {
+  fill: "#01123F",
+  /** Soft dark pool behind the header text, so flakes in the artwork don't cut through it. */
+  shade: "#01123F",
+  shadeAlpha: 0.72,
+  top: { solidUntil: 0.38, goneAt: 0.5 },
+  bottom: { goneAt: 0.5, solidFrom: 0.6 },
+} as const;
 
 /**
  * The eight bars that draw the four viewfinder corners, set just outside the

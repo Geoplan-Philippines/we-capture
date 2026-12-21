@@ -36,7 +36,7 @@ export function Viewfinder({
           width: `min(100cqw, calc(100cqh * ${ratio}))`,
         }}
       >
-        <div className="absolute inset-0 overflow-hidden rounded-[3px] bg-black/50">
+        <div className="absolute inset-0 overflow-hidden rounded-[3px] bg-black/50 xmas:shadow-[0_0_0_1px_rgb(232_238_248/0.6),0_0_7vh_rgb(31_95_209/0.6)]">
           <video
             ref={attach}
             autoPlay
