@@ -7,9 +7,10 @@ import { cn } from "@/lib/utils";
 /**
  * The white logo plate. The logo files have white backgrounds, so they
  * always sit on this panel, never directly on the dark background.
- * `height` is the logo row height in any CSS length.
+ * `height` is the logo row height in any CSS length. Events without logos get nothing.
  */
 export function LogoPanel({ height, className }: { height: string; className?: string }) {
+  if (event.logos.length === 0) return null;
   return (
     <div
       className={cn("inline-flex items-center bg-panel", className)}

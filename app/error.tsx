@@ -12,7 +12,7 @@ export default function Error({ reset }: { error: Error & { digest?: string }; r
       <button
         type="button"
         onClick={reset}
-        className="mt-8 inline-flex h-14 items-center gap-2 rounded-xl bg-accent px-6 text-lg font-bold text-night"
+        className="mt-8 inline-flex h-14 items-center gap-2 rounded-xl btn-accent px-6 text-lg font-bold"
       >
         <RefreshCw className="size-5" aria-hidden />
         Try again

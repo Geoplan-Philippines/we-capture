@@ -9,12 +9,13 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { Snowfall } from "@/components/christmas/snowfall";
 import { CameraController, effectiveSize } from "@/lib/booth/camera";
 import { boothTimings, type PhotoCount } from "@/lib/booth/config";
 import { loadSettings, saveSettings, type BoothSettings } from "@/lib/booth/settings";
 import { sleep, uploadFullPhoto, uploadPreview, type StartedPhoto } from "@/lib/booth/upload";
 import { event } from "@/lib/event";
-import { archivo } from "@/lib/fonts";
+import { archivo, greatVibes } from "@/lib/fonts";
 import { canvasToBlob, composeFrame, previewBlob } from "@/lib/frame/compose";
 import { frameKindFor, shotCount, type FrameKind } from "@/lib/frame/layout";
 import { CameraStatus } from "./camera-status";
@@ -48,6 +49,13 @@ type Session = {
   /** Set once the preview is stored and the QR link works. */
   photo: StartedPhoto | null;
 };
+
+const christmas = event.look === "christmas";
+/** Over the backdrop so text stays readable. */
+const SCRIM = christmas
+  ? // Lighter at the bottom, where the row of shoes stays in view.
+    "linear-gradient(rgb(3 14 48 / 0.42) 70%, rgb(3 14 48 / 0.08) 78%)"
+  : "linear-gradient(rgb(6 14 42 / 0.55), rgb(6 14 42 / 0.55))";
 
 const SPRING = { type: "spring", stiffness: 140, damping: 24, mass: 0.9 } as const;
 
@@ -181,7 +189,7 @@ export default function Booth() {
       const composed = await composeFrame(
         kind,
         shots.map((image) => ({ image, width: image.width, height: image.height })),
-        archivo.style.fontFamily,
+        { sans: archivo.style.fontFamily, script: greatVibes.style.fontFamily },
       );
       shots.length = 0; // release the full-size frames
       // The QR only needs the preview. The full PNG (often 100+ MB at 4K) is
@@ -256,9 +264,11 @@ export default function Booth() {
   return (
     <main
       className="fixed inset-0 touch-none overflow-hidden bg-night bg-cover bg-center text-ice select-none"
-      style={{ backgroundImage: `linear-gradient(rgb(6 14 42 / 0.55), rgb(6 14 42 / 0.55)), url(${event.backgrounds.landscape})` }}
+      style={{ backgroundImage: `${SCRIM}, url(${event.backgrounds.landscape})` }}
       onContextMenu={(e) => e.preventDefault()}
     >
+      {/* Behind everything, and thinner while shooting. */}
+      {christmas ? <Snowfall count={phase === "capture" ? 14 : undefined} /> : null}
       <LayoutGroup>
         <motion.div
           layout
@@ -343,6 +353,12 @@ function secondsUntil(resetAt: number, now: number) {
 
 /** Where the live viewfinder sits in each phase. Motion animates between them. */
 function viewfinderBox(phase: Phase) {
+  if (christmas) {
+    // Everything stays above the row of shoes at the bottom of the backdrop.
+    return phase === "steps"
+      ? { top: "6vh", bottom: "42vh", left: "51vw", right: "4vw" }
+      : { top: "12.5vh", bottom: "26vh", left: "4vw", right: "25vw" };
+  }
   switch (phase) {
     case "steps":
       return { top: "6vh", bottom: "25vh", left: "51vw", right: "4vw" };

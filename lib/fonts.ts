@@ -1,4 +1,4 @@
-import { Archivo } from "next/font/google";
+import { Archivo, Great_Vibes } from "next/font/google";
 
 /**
  * Archivo with its width axis: normal width for interface text, expanded
@@ -10,4 +10,16 @@ export const archivo = Archivo({
   axes: ["wdth"],
   variable: "--font-archivo",
   display: "swap",
+});
+
+/**
+ * Script for the christmas headline, on screen and on the frame. Not
+ * preloaded, so events with the standard look never download it.
+ */
+export const greatVibes = Great_Vibes({
+  subsets: ["latin"],
+  weight: "400",
+  variable: "--font-great-vibes",
+  display: "block",
+  preload: false,
 });

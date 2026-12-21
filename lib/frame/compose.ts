@@ -1,5 +1,18 @@
 import { event } from "@/lib/event";
-import { bracketBars, frameGeometry, type FrameGeometry, type FrameKind, type Rect } from "./layout";
+import {
+  bracketBars,
+  frameGeometry,
+  pinnedArt,
+  starPoints,
+  titleTracking,
+  type CapsLine,
+  type FrameGeometry,
+  type FrameKind,
+  type Rect,
+} from "./layout";
+
+/** CSS font families. `script` draws the christmas headline. */
+export type FrameFonts = { sans: string; script: string };
 
 /** A captured frame at the camera's native resolution. */
 export type Shot = {
@@ -27,17 +40,17 @@ const MAX_AREA = 120_000_000;
 export async function composeFrame(
   kind: FrameKind,
   shots: Shot[],
-  fontFamily: string,
+  fonts: FrameFonts,
 ): Promise<ComposedFrame> {
   if (shots.length === 0) throw new Error("No shots to compose.");
   const { width: W, height: H } = shots[0];
-  const geo = frameGeometry(kind, W, H, event.logos);
+  const geo = frameGeometry(kind, W, H, event);
 
-  const tall = geo.height >= geo.width;
   const [background, logos] = await Promise.all([
-    loadImage(tall ? event.backgrounds.portrait : event.backgrounds.landscape),
+    loadImage(event.backgrounds[geo.art]),
     Promise.all(event.logos.map((logo) => loadImage(logo.src))),
-    loadFont(fontFamily, geo.theme.size),
+    loadFont(`650 ${Math.round(geo.theme.size)}px ${fonts.sans}`),
+    geo.header ? loadFont(`${Math.round(geo.theme.size)}px ${fonts.script}`) : null,
   ]);
 
   let scale = Math.min(
@@ -46,7 +59,7 @@ export async function composeFrame(
     Math.sqrt(MAX_AREA / (geo.width * geo.height)),
   );
   for (let attempt = 0; attempt < 5; attempt++) {
-    const canvas = draw(geo, scale, shots, background, logos, fontFamily);
+    const canvas = draw(geo, scale, shots, background, logos, fonts);
     if (canvas) return { canvas, scale };
     scale *= 0.75;
   }
@@ -59,7 +72,7 @@ function draw(
   shots: Shot[],
   background: HTMLImageElement,
   logos: HTMLImageElement[],
-  fontFamily: string,
+  fonts: FrameFonts,
 ): HTMLCanvasElement | null {
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(geo.width * scale);
@@ -70,20 +83,25 @@ function draw(
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
 
-  // Background, scaled to cover.
   ctx.fillStyle = event.colors.night;
   ctx.fillRect(0, 0, geo.width, geo.height);
-  drawCover(ctx, background, { x: 0, y: 0, w: geo.width, h: geo.height });
+  if (geo.header) {
+    if (!drawPinnedArt(ctx, background, geo)) return null;
+  } else {
+    // Background, scaled to cover.
+    drawCover(ctx, background, { x: 0, y: 0, w: geo.width, h: geo.height });
 
-  // Calm the background so the photos lead, and seat the logo panel.
-  ctx.fillStyle = withAlpha(event.colors.night, 0.22);
-  ctx.fillRect(0, 0, geo.width, geo.height);
-  const fadeTop = geo.panel.y - geo.panel.h * 0.6;
-  const fade = ctx.createLinearGradient(0, fadeTop, 0, geo.height);
-  fade.addColorStop(0, withAlpha(event.colors.night, 0));
-  fade.addColorStop(1, withAlpha(event.colors.night, 0.55));
-  ctx.fillStyle = fade;
-  ctx.fillRect(0, fadeTop, geo.width, geo.height - fadeTop);
+    // Calm the background so the photos lead, and seat the logo panel.
+    ctx.fillStyle = withAlpha(event.colors.night, 0.22);
+    ctx.fillRect(0, 0, geo.width, geo.height);
+    const panel = geo.panel ?? { y: geo.height, h: 0 };
+    const fadeTop = panel.y - panel.h * 0.6;
+    const fade = ctx.createLinearGradient(0, fadeTop, 0, geo.height);
+    fade.addColorStop(0, withAlpha(event.colors.night, 0));
+    fade.addColorStop(1, withAlpha(event.colors.night, 0.55));
+    ctx.fillStyle = fade;
+    ctx.fillRect(0, fadeTop, geo.width, geo.height - fadeTop);
+  }
 
   drawBrackets(ctx, geo);
 
@@ -97,10 +115,12 @@ function draw(
   });
 
   // Logo panel.
-  ctx.fillStyle = event.colors.panel;
-  ctx.beginPath();
-  ctx.roundRect(geo.panel.x, geo.panel.y, geo.panel.w, geo.panel.h, geo.panel.radius);
-  ctx.fill();
+  if (geo.panel) {
+    ctx.fillStyle = event.colors.panel;
+    ctx.beginPath();
+    ctx.roundRect(geo.panel.x, geo.panel.y, geo.panel.w, geo.panel.h, geo.panel.radius);
+    ctx.fill();
+  }
 
   logos.forEach((img, i) => {
     const r = geo.logos[i];
@@ -109,7 +129,8 @@ function draw(
   ctx.fillStyle = event.colors.panelRule;
   for (const d of geo.dividers) ctx.fillRect(d.x, d.y, d.w, d.h);
 
-  drawTheme(ctx, geo, fontFamily);
+  if (geo.header) drawChristmasHeader(ctx, geo, geo.header, fonts, scale);
+  else drawTheme(ctx, geo, fonts.sans);
 
   // A canvas the browser could not back reads as fully transparent.
   const probe = ctx.getImageData(canvas.width - 1, canvas.height - 1, 1, 1).data;
@@ -140,6 +161,111 @@ function drawTheme(ctx: CanvasRenderingContext2D, geo: FrameGeometry, fontFamily
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(event.theme, cx, cy);
+}
+
+function drawChristmasHeader(
+  ctx: CanvasRenderingContext2D,
+  geo: FrameGeometry,
+  header: NonNullable<FrameGeometry["header"]>,
+  fonts: FrameFonts,
+  scale: number,
+) {
+  const { top, rule, bottom } = header;
+  const headerH = geo.brackets.rect.y;
+  ctx.save();
+  ctx.translate(geo.width / 2, headerH / 2);
+  ctx.scale(geo.width / 2, headerH / 2);
+  const shade = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+  shade.addColorStop(0, withAlpha(pinnedArt.shade, pinnedArt.shadeAlpha));
+  shade.addColorStop(0.6, withAlpha(pinnedArt.shade, pinnedArt.shadeAlpha));
+  shade.addColorStop(1, withAlpha(pinnedArt.shade, 0));
+  ctx.fillStyle = shade;
+  ctx.fillRect(-1, -1, 2, 2);
+  ctx.restore();
+
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  // Silver script with a blue glow behind it.
+  const { cx, cy, maxWidth } = geo.theme;
+  let size = geo.theme.size;
+  ctx.font = `${size}px ${fonts.script}`;
+  const measured = ctx.measureText(event.theme).width;
+  if (measured > maxWidth) {
+    size = Math.floor(size * (maxWidth / measured));
+    ctx.font = `${size}px ${fonts.script}`;
+  }
+  const silver = ctx.createLinearGradient(0, cy - size * 0.45, 0, cy + size * 0.4);
+  silver.addColorStop(0, "#FFFFFF");
+  silver.addColorStop(0.5, "#E8EEF8");
+  silver.addColorStop(0.72, "#B4C3DC");
+  silver.addColorStop(1, "#F4F7FC");
+  ctx.fillStyle = silver;
+  // Shadow blur ignores the canvas transform, so scale it by hand.
+  ctx.shadowColor = "#3B82F6";
+  ctx.shadowBlur = size * 0.28 * scale;
+  ctx.fillText(event.theme, cx, cy);
+  ctx.shadowColor = "transparent";
+  ctx.fillText(event.theme, cx, cy);
+
+  // Star rule, fading out at both ends.
+  const gap = rule.star * 2.4;
+  for (const side of [-1, 1]) {
+    const inner = rule.cx + side * gap;
+    const outer = rule.cx + (side * rule.w) / 2;
+    const line = ctx.createLinearGradient(inner, 0, outer, 0);
+    line.addColorStop(0, withAlpha("#E8EEF8", 1));
+    line.addColorStop(1, withAlpha("#E8EEF8", 0));
+    ctx.fillStyle = line;
+    ctx.fillRect(Math.min(inner, outer), rule.cy - rule.thickness / 2, Math.abs(outer - inner), rule.thickness);
+  }
+  ctx.fillStyle = "#FFFFFF";
+  ctx.beginPath();
+  for (const [x, y] of starPoints(rule.cx, rule.cy, rule.star)) ctx.lineTo(x, y);
+  ctx.fill();
+
+  // Letter-spaced caps.
+  ctx.fillStyle = "#E8EEF8";
+  const caps = (text: string | undefined, line: CapsLine) => {
+    if (!text) return;
+    ctx.font = `600 ${line.size}px ${fonts.sans}`;
+    const tracking = line.size * titleTracking;
+    if ("letterSpacing" in ctx) ctx.letterSpacing = `${tracking.toFixed(2)}px`;
+    // Spacing trails the last letter too; nudge right to center what's visible.
+    ctx.fillText(text.toUpperCase(), line.cx + tracking / 2, line.cy);
+  };
+  caps(event.titleTop, top);
+  caps(event.titleBottom, bottom);
+  ctx.restore();
+}
+
+/** Draws the christmas artwork as described at `pinnedArt`. */
+function drawPinnedArt(ctx: CanvasRenderingContext2D, art: HTMLImageElement, geo: FrameGeometry): boolean {
+  const w = geo.width;
+  const h = (w * art.naturalHeight) / art.naturalWidth;
+  ctx.fillStyle = pinnedArt.fill;
+  ctx.fillRect(0, 0, geo.width, geo.height);
+
+  // The fades are applied at the artwork's own size, then scaled up.
+  const layer = document.createElement("canvas");
+  layer.width = art.naturalWidth;
+  layer.height = art.naturalHeight;
+  const lctx = layer.getContext("2d");
+  if (!lctx) return false;
+  const paint = (y: number, stops: [number, number][]) => {
+    lctx.globalCompositeOperation = "copy";
+    lctx.drawImage(art, 0, 0);
+    const mask = lctx.createLinearGradient(0, 0, 0, layer.height);
+    for (const [at, alpha] of stops) mask.addColorStop(at, `rgba(0, 0, 0, ${alpha})`);
+    lctx.globalCompositeOperation = "destination-in";
+    lctx.fillStyle = mask;
+    lctx.fillRect(0, 0, layer.width, layer.height);
+    ctx.drawImage(layer, 0, y, w, h);
+  };
+  paint(0, [[pinnedArt.top.solidUntil, 1], [pinnedArt.top.goneAt, 0]]);
+  paint(geo.height - h, [[pinnedArt.bottom.goneAt, 0], [pinnedArt.bottom.solidFrom, 1]]);
+  return true;
 }
 
 function drawCover(ctx: CanvasRenderingContext2D, img: HTMLImageElement, box: Rect) {
@@ -180,9 +306,9 @@ export function loadImage(src: string): Promise<HTMLImageElement> {
   return pending;
 }
 
-async function loadFont(fontFamily: string, size: number) {
+async function loadFont(font: string) {
   try {
-    await document.fonts.load(`650 ${Math.round(size)}px ${fontFamily}`);
+    await document.fonts.load(font);
   } catch {
     // Falls back to the next family in the stack.
   }

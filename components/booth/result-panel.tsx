@@ -3,8 +3,10 @@
 import { CircleCheck, CloudAlert, CloudOff, ExternalLink, LoaderCircle, RefreshCw, RotateCcw } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { QRCodeSVG } from "qrcode.react";
+import { StarRule } from "@/components/christmas/star-rule";
 import { CornerBrackets } from "@/components/corner-brackets";
 import { boothTimings } from "@/lib/booth/config";
+import { event } from "@/lib/event";
 import type { FrameKind } from "@/lib/frame/layout";
 import { MiniFrame } from "./mini-frame";
 
@@ -24,6 +26,8 @@ export type ResultState =
       full: FullUpload;
     }
   | { status: "failed"; message: string; previewUrl?: string; width?: number; height?: number };
+
+const christmas = event.look === "christmas";
 
 export function ResultPanel({
   state,
@@ -52,6 +56,14 @@ export function ResultPanel({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0, transition: { duration: 0.25 } }}
     >
+      {/* Quiets the ornaments behind the text. */}
+      {christmas ? (
+        <div className="absolute inset-x-0 bottom-0 h-[45vh] bg-linear-to-t from-[rgb(2_14_50/0.92)] from-55% to-transparent" />
+      ) : null}
+      {christmas ? (
+        <div className="absolute inset-y-0 right-0 w-[50vw] bg-linear-to-l from-[rgb(2_14_50/0.74)] from-75% to-transparent" />
+      ) : null}
+
       {/* The composed photo, whole. */}
       <div className="relative min-h-0">
         {preview ? (
@@ -70,7 +82,7 @@ export function ResultPanel({
               <img
                 src={preview.previewUrl}
                 alt="Your framed photos"
-                className="h-full w-full rounded-[0.4vh] shadow-[0_3vh_8vh_rgb(0_0_0/0.5)]"
+                className="h-full w-full rounded-[0.4vh] shadow-[0_3vh_8vh_rgb(0_0_0/0.5)] xmas:shadow-[0_0_0_1px_rgb(232_238_248/0.6),0_0_8vh_rgb(59_130_246/0.45)]"
                 draggable={false}
               />
             </motion.div>
@@ -83,7 +95,7 @@ export function ResultPanel({
       </div>
 
       {/* QR and actions. */}
-      <div className="flex min-h-0 flex-col justify-center">
+      <div className="relative flex min-h-0 flex-col justify-center">
         <AnimatePresence mode="wait">
           {state.status === "ready" ? (
             <motion.div
@@ -94,11 +106,12 @@ export function ResultPanel({
               exit={{ opacity: 0 }}
               transition={{ duration: 0.45, ease: [0.2, 0.8, 0.2, 1] }}
             >
-              <h2 className="font-display text-[clamp(2rem,5.6vh,4.25rem)] leading-[1.02] font-[800] text-balance text-white">
+              <h2 className="font-display text-[clamp(2rem,5.6vh,4.25rem)] leading-[1.02] font-[800] text-balance text-white xmas:text-[min(4.6vh,2.6vw)] xmas:whitespace-nowrap">
                 Scan to save your photo
               </h2>
-              <div className="relative mt-[4.5vh]">
-                <div className="rounded-[1.6vh] bg-white p-[2.2vh]">
+              {christmas ? <StarRule className="mt-[2vh] w-[min(38.4vh,30vw)]" starSize="2vh" /> : null}
+              <div className="relative mt-[4.5vh] xmas:mt-[3.6vh]">
+                <div className="rounded-[1.6vh] bg-white p-[2.2vh] xmas:shadow-[0_0_7vh_rgb(59_130_246/0.6)]">
                   <QRCodeSVG
                     value={state.url}
                     level="M"
@@ -143,7 +156,7 @@ export function ResultPanel({
                 <button
                   type="button"
                   onClick={onRetry}
-                  className="font-display mt-[4vh] inline-flex h-[10vh] min-h-16 items-center gap-[1.4vh] rounded-[1.6vh] bg-accent px-[5vh] text-[clamp(1.25rem,3.2vh,2.4rem)] font-[800] text-night active:scale-[0.98]"
+                  className="font-display mt-[4vh] inline-flex h-[10vh] min-h-16 items-center gap-[1.4vh] rounded-[1.6vh] btn-accent px-[5vh] text-[clamp(1.25rem,3.2vh,2.4rem)] font-[800] active:scale-[0.98]"
                 >
                   <RefreshCw className="size-[3.4vh]" aria-hidden />
                   Try again

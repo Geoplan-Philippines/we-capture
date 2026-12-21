@@ -2,8 +2,9 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import { useMemo } from "react";
+import { StarRule } from "@/components/christmas/star-rule";
 import { event } from "@/lib/event";
-import { bracketBars, frameGeometry, type FrameKind, type Rect } from "@/lib/frame/layout";
+import { bracketBars, frameGeometry, pinnedArt, titleTracking, type CapsLine, type FrameGeometry, type FrameKind, type Rect } from "@/lib/frame/layout";
 import { cn } from "@/lib/utils";
 
 /**
@@ -27,7 +28,7 @@ export function MiniFrame({
   className?: string;
 }) {
   const geo = useMemo(
-    () => frameGeometry(kind, shotWidth, shotHeight, event.logos),
+    () => frameGeometry(kind, shotWidth, shotHeight, event),
     [kind, shotWidth, shotHeight],
   );
   const place = (r: Rect) => ({
@@ -36,7 +37,7 @@ export function MiniFrame({
     width: `${(r.w / geo.width) * 100}%`,
     height: `${(r.h / geo.height) * 100}%`,
   });
-  const background = geo.height >= geo.width ? event.backgrounds.portrait : event.backgrounds.landscape;
+  const background = event.backgrounds[geo.art];
 
   return (
     <div className="flex h-full w-full items-center justify-center" style={{ containerType: "size" }}>
@@ -45,16 +46,20 @@ export function MiniFrame({
       style={{
         aspectRatio: `${geo.width} / ${geo.height}`,
         width: `min(100cqw, calc(100cqh * ${geo.width / geo.height}))`,
-        backgroundImage: `url(${background})`,
+        ...(geo.header ? { backgroundColor: pinnedArt.fill } : { backgroundImage: `url(${background})` }),
         containerType: "inline-size",
       }}
     >
-      <div className="absolute inset-0 bg-night/25" />
+      {geo.header ? (
+        <ChristmasArt geo={geo} header={geo.header} src={background} />
+      ) : (
+        <div className="absolute inset-0 bg-night/25" />
+      )}
       {bracketBars(geo.brackets).map((bar, i) => (
         <div key={`b${i}`} className="absolute min-h-[1.5px] min-w-[1.5px] bg-accent" style={place(bar)} />
       ))}
       {geo.mats.map((mat, i) => (
-        <div key={`m${i}`} className="absolute bg-white" style={place(mat)} />
+        <div key={`m${i}`} className="absolute" style={{ ...place(mat), background: event.colors.mat }} />
       ))}
       {geo.slots.map((slot, i) => (
         <div key={`s${i}`} className="absolute overflow-hidden bg-[#1a2a52]" style={place(slot)}>
@@ -80,10 +85,12 @@ export function MiniFrame({
           ) : null}
         </div>
       ))}
-      <div
-        className="absolute bg-panel"
-        style={{ ...place(geo.panel), borderRadius: `${(geo.panel.radius / geo.width) * 100}cqw` }}
-      />
+      {geo.panel ? (
+        <div
+          className="absolute bg-panel"
+          style={{ ...place(geo.panel), borderRadius: `${(geo.panel.radius / geo.width) * 100}cqw` }}
+        />
+      ) : null}
       {geo.logos.map((r, i) => {
         const logo = event.logos[i];
         return logo ? (
@@ -96,5 +103,75 @@ export function MiniFrame({
       ))}
     </div>
     </div>
+  );
+}
+
+/** Artwork and title, placed as the compositor draws them. */
+function ChristmasArt({
+  geo,
+  header,
+  src,
+}: {
+  geo: FrameGeometry;
+  header: NonNullable<FrameGeometry["header"]>;
+  src: string;
+}) {
+  const cqw = (v: number) => `${(v / geo.width) * 100}cqw`;
+  const center = (cx: number, cy: number) => ({ left: cqw(cx), top: cqw(cy) });
+  const { top, bottom } = pinnedArt;
+  const fade = (from: number, to: number, a: string, b: string) =>
+    `linear-gradient(to bottom, ${a} ${from * 100}%, ${b} ${to * 100}%)`;
+  const centered = "absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap";
+  const caps = (text: string | undefined, line: CapsLine) =>
+    text ? (
+      <span
+        className={`${centered} leading-none font-semibold text-ice uppercase`}
+        style={{
+          ...center(line.cx + (line.size * titleTracking) / 2, line.cy),
+          fontSize: cqw(line.size),
+          letterSpacing: `${titleTracking}em`,
+        }}
+      >
+        {text}
+      </span>
+    ) : null;
+  return (
+    <>
+      {/* eslint-disable-next-line @next/next/no-img-element -- decorative background layer */}
+      <img
+        src={src}
+        alt=""
+        className="absolute inset-x-0 top-0 w-full"
+        style={{ maskImage: fade(top.solidUntil, top.goneAt, "black", "transparent") }}
+        draggable={false}
+      />
+      {/* eslint-disable-next-line @next/next/no-img-element -- decorative background layer */}
+      <img
+        src={src}
+        alt=""
+        className="absolute inset-x-0 bottom-0 w-full"
+        style={{ maskImage: fade(bottom.goneAt, bottom.solidFrom, "transparent", "black") }}
+        draggable={false}
+      />
+      <div
+        className="absolute inset-x-0 top-0"
+        style={{
+          height: cqw(geo.brackets.rect.y),
+          opacity: pinnedArt.shadeAlpha,
+          background: `radial-gradient(closest-side, ${pinnedArt.shade} 60%, transparent)`,
+        }}
+      />
+      <span
+        className={`${centered} font-script leading-none text-white`}
+        style={{ ...center(geo.theme.cx, geo.theme.cy), fontSize: cqw(geo.theme.size) }}
+      >
+        {event.theme}
+      </span>
+      <div className={centered} style={{ ...center(header.rule.cx, header.rule.cy), width: cqw(header.rule.w) }}>
+        <StarRule starSize={cqw(header.rule.star * 2)} />
+      </div>
+      {caps(event.titleTop, header.top)}
+      {caps(event.titleBottom, header.bottom)}
+    </>
   );
 }

@@ -2,7 +2,7 @@
 
 import { Download, LoaderCircle } from "lucide-react";
 import { useEffect, useRef, useState, type SubmitEvent } from "react";
-import { event } from "@/lib/event";
+import { WAIT_FOR_PHOTO_MS, waitForPhoto } from "@/lib/download";
 import { EMAIL_MAX, NAME_MAX, validateLead, type LeadErrors } from "@/lib/lead";
 import { downloadFileName } from "@/lib/photo-id";
 import { cn } from "@/lib/utils";
@@ -15,11 +15,15 @@ type Status =
   | { kind: "done"; downloadUrl: string }
   | { kind: "error"; message: string };
 
-// How long the phone waits for the booth's PNG before asking the visitor to retry.
-const WAIT_FOR_PHOTO_MS = 4 * 60 * 1000;
-const POLL_MS = 2000;
-
-export function LeadForm({ photoId, initiallyReady }: { photoId: string; initiallyReady: boolean }) {
+export function LeadForm({
+  photoId,
+  initiallyReady,
+  privacyNote,
+}: {
+  photoId: string;
+  initiallyReady: boolean;
+  privacyNote: string;
+}) {
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const [errors, setErrors] = useState<LeadErrors>({});
   const link = useRef<HTMLAnchorElement>(null);
@@ -137,7 +141,7 @@ export function LeadForm({ photoId, initiallyReady }: { photoId: string; initial
       <button
         type="submit"
         disabled={sending}
-        className="font-display mt-1 inline-flex h-15 items-center justify-center gap-2.5 rounded-xl bg-accent text-lg font-[800] text-night transition-opacity active:scale-[0.99] disabled:opacity-70"
+        className="font-display mt-1 inline-flex h-15 items-center justify-center gap-2.5 rounded-xl btn-accent text-lg font-[800] transition-opacity active:scale-[0.99] disabled:opacity-70"
       >
         {sending ? (
           <LoaderCircle className="size-5 animate-spin" aria-hidden />
@@ -151,24 +155,9 @@ export function LeadForm({ photoId, initiallyReady }: { photoId: string; initial
           The booth is still sending the full-size photo. Your download starts as soon as it arrives.
         </p>
       ) : null}
-      <p className="text-center text-sm leading-relaxed text-mist/80">{event.privacyNote}</p>
+      <p className="text-center text-sm leading-relaxed text-mist/80">{privacyNote}</p>
     </form>
   );
-}
-
-/** Polls until the booth's PNG is stored, or the deadline passes. */
-async function waitForPhoto(photoId: string, deadline: number): Promise<boolean> {
-  while (Date.now() < deadline) {
-    try {
-      const response = await fetch(`/api/photos/${photoId}/status`, { cache: "no-store" });
-      const body = (await response.json().catch(() => ({}))) as { ready?: boolean };
-      if (response.ok && body.ready) return true;
-    } catch {
-      // Phone lost signal for a moment; keep trying until the deadline.
-    }
-    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-  }
-  return false;
 }
 
 function Field({

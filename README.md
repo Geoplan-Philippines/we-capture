@@ -2,7 +2,7 @@
 
 Geoplan's event photobooth. A visitor takes 3 or 6 photos at the booth screen, the app frames them with the event branding, and the visitor scans a QR code to download the photo on their phone. No printer.
 
-First event: **MIA 2026**, Geoplan × Meralco, "Transcending Excellence Through Innovation".
+Events so far: **MIA 2026** (Geoplan × Meralco, "Transcending Excellence Through Innovation") and the internal **Geoplan Christmas Party** (December 22, 2026), which is active now.
 
 ![Steps screen](docs/screenshots/steps.jpg)
 
@@ -11,13 +11,15 @@ First event: **MIA 2026**, Geoplan × Meralco, "Transcending Excellence Through 
 1. **Booth** (`/`): steps screen → pick 3 or 6 photos → Start. Each shot gets a 3-2-1 countdown and a shutter flash, then a short review. 3 photos make a vertical strip; 6 make a 2×3 grid.
 2. **Frame**: the shots are composed on a canvas at the camera's full resolution with the event background, logo panel, and theme line. Each slot is exactly the size of the camera frame, so nothing is cropped or shrunk, whether the camera is landscape or portrait.
 3. **Upload**: a small JPEG preview goes to `/api/upload` first, which stores it in Cloudflare R2 under a random 128-bit id and returns the link, so the QR code appears within seconds. The full PNG is encoded and sent in the background (`PUT /api/upload/<id>`, authorized by a per-photo token) and lands as `photos/<id>.png`; it retries on its own and keeps going after the booth resets for the next visitor. A failed preview upload shows **Try again**; a failed PNG shows **Send again** under the QR.
-4. **Download** (`/d/<id>`): mobile page with the photo preview and a name + email form. Submitting appends a row to the leads CSV and downloads `we-capture-<id>.png`. If the visitor gets there before the PNG has arrived, the page waits for it (up to 4 minutes) and then starts the download. Links don't expire. Unknown ids show a not-found page.
+4. **Download** (`/d/<id>`): mobile page with the photo preview and a name + email form. Submitting appends a row to the leads CSV and downloads `we-capture-<id>.png`. If the visitor gets there before the PNG has arrived, the page waits for it (up to 4 minutes) and then starts the download. Links don't expire. Unknown ids show a not-found page. Events can turn the form off (`leadForm: null`); the page then shows a Download button right away and saves no lead.
 
 The result screen returns to the steps screen after 60 seconds untouched.
 
 ## Event branding
 
-Everything event-specific is in [`lib/event.ts`](lib/event.ts) plus the files in `public/events/<slug>/`: logos, portrait and landscape backgrounds, theme line, colors, and the privacy line under the lead form. For the next event, add its assets and swap that object. The booth UI, frame, and download page all follow it.
+Everything event-specific is in [`lib/event.ts`](lib/event.ts) plus the files in `public/events/<slug>/`: logos, portrait and landscape backgrounds, theme line, colors, look, and the lead form with its privacy line. For the next event, add its assets and a config there, then set `ACTIVE_EVENT`. To go back to MIA 2026, set `ACTIVE_EVENT` to `"mia-2026"` and rebuild. The booth UI, frame, and download page all follow it.
+
+`look` picks the overall style: `standard` (logos and theme on a white panel under the photos) or `christmas` (text title in silver script above the photos, snow, no logos, and `backgrounds.keepClear` reserving the bottom of the artwork). In CSS, `xmas:` classes apply only to the christmas look.
 
 ## Setup
 
